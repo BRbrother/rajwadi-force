@@ -878,34 +878,158 @@ function renderLeadTable() {
 }
 
 // 20. APPROVALS TABLE
+
 function renderApprovalTable() {
-  $("approvalTable").innerHTML = approvals.length
-    ? `<table>
-        <thead>
-          <tr>
-            <th>Action</th>
-            <th>Business</th>
-            <th>Summary</th>
-            <th>Decision</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${approvals.map(item => `
-            <tr>
-              <td>${escapeHTML(item.action_type)}</td>
-              <td>${escapeHTML(businessName(item.business_id))}</td>
-              <td>${escapeHTML(item.summary)}</td>
-              <td>
-                <span class="status-pill">
-                  ${escapeHTML(item.decision)}
-                </span>
-              </td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table>`
-    : "<p class='muted'>No approval requests yet.</p>";
+  const container = $("approvalTable");
+
+  const pendingTasks = tasks.filter(
+    task => task.status === "pending_approval"
+  );
+
+  const pendingHTML = pendingTasks.length
+    ? pendingTasks.map(task => `
+        <article class="rf-task-card"
+          data-approval-card="${escapeHTML(task.id)}">
+
+          <h3>${escapeHTML(task.title)}</h3>
+
+          <p>
+            Business: ${escapeHTML(businessName(task.business_id))}
+          </p>
+
+          <p>
+            ${escapeHTML(task.description || "No description provided.")}
+          </p>
+
+          <div class="rf-task-note">
+            Priority: ${escapeHTML(priorityLabel(task.priority || "medium"))}
+            <br>
+            Assigned: ${escapeHTML(employeeName(task.assigned_employee_id))}
+            <br>
+            Created: ${formatDate(task.created_at)}
+          </div>
+
+          <div class="rf-task-grid">
+            <button type="button"
+              class="rf-task-save"
+              data-approval-action="approve"
+              data-task-id="${escapeHTML(task.id)}">
+              ✓ APPROVE TASK
+            </button>
+
+            <button type="button"
+              class="rf-task-save"
+              style="background:#8b3030;color:white"
+              data-approval-action="reject"
+              data-task-id="${escapeHTML(task.id)}">
+              ✕ REJECT TASK
+            </button>
+          </div>
+        </article>
+      `).join("")
+    : "<p class='muted'>No tasks are waiting for approval.</p>";
+
+  const historyHTML = approvals.length
+    ? `<h3>Existing Approval Records</h3>
+       <table>
+         <thead>
+           <tr>
+             <th>Action</th>
+             <th>Business</th>
+             <th>Summary</th>
+             <th>Decision</th>
+           </tr>
+         </thead>
+         <tbody>
+           ${approvals.map(item => `
+             <tr>
+               <td>${escapeHTML(item.action_type)}</td>
+               <td>${escapeHTML(businessName(item.business_id))}</td>
+               <td>${escapeHTML(item.summary)}</td>
+               <td>${escapeHTML(item.decision)}</td>
+             </tr>
+           `).join("")}
+         </tbody>
+       </table>`
+    : "<p class='muted'>No existing approval records.</p>";
+
+  container.innerHTML = `
+    <h3>Pending Founder Approvals (${pendingTasks.length})</h3>
+    ${pendingHTML}
+    <hr>
+    ${historyHTML}
+  `;
 }
+
+
+$("approvalTable").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-approval-action]");
+  if (!button) return;
+
+  if (!currentSession?.user?.id) {
+    showMessage($("globalMessage"), "Please sign in again.", "error");
+    return;
+  }
+
+  const taskId = button.dataset.taskId;
+  const action = button.dataset.approvalAction;
+
+  const newStatus = action === "approve"
+    ? "approved"
+    : "cancelled";
+
+  const confirmation = action === "approve"
+    ? "Are you sure you want to approve this task?"
+    : "Are you sure you want to reject this task?";
+
+  if (!confirm(confirmation)) return;
+
+  button.disabled = true;
+  button.textContent = "PROCESSING...";
+
+  const { data, error } = await db
+    .from("tasks")
+    .update({
+      status: newStatus,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", taskId)
+    .eq("status", "pending_approval")
+    .select("id");
+
+  if (error) {
+    button.disabled = false;
+    button.textContent = action === "approve"
+      ? "✓ APPROVE TASK"
+      : "✕ REJECT TASK";
+
+    showMessage($("globalMessage"), error.message, "error");
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    showMessage(
+      $("globalMessage"),
+      "Task was not updated. It may already have been processed.",
+      "error"
+    );
+    await loadDashboard();
+    openPage("approvals");
+    return;
+  }
+
+  showMessage(
+    $("globalMessage"),
+    action === "approve"
+      ? "Task approved successfully."
+      : "Task rejected. Its status is now Cancelled.",
+    "success"
+  );
+
+  await loadDashboard();
+  openPage("approvals");
+});
+
 
 // 21. INITIALIZE
 addTaskStyles();
