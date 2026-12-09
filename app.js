@@ -26,9 +26,11 @@ const $ = (id) => document.getElementById(id);
 
 const TASK_STATUSES = [
   { value: "draft", label: "Draft" },
-  { value: "pending", label: "Pending" },
+  { value: "pending_approval", label: "Pending Approval" },
+  { value: "approved", label: "Approved" },
   { value: "in_progress", label: "In Progress" },
-  { value: "completed", label: "Completed" }
+  { value: "completed", label: "Completed" },
+  { value: "cancelled", label: "Cancelled" }
 ];
 
 const TASK_PRIORITIES = [
@@ -226,7 +228,7 @@ function setupTaskForm() {
     <div class="rf-field">
       <label for="taskStatus">Task Status</label>
       <select id="taskStatus">
-        ${selectOptions(TASK_STATUSES, "pending")}
+        ${selectOptions(TASK_STATUSES, "pending_approval")}
       </select>
     </div>
 
@@ -780,7 +782,7 @@ $("taskForm").addEventListener("submit", async (event) => {
   const title = $("taskTitle").value.trim();
   const description = $("taskDescription").value.trim();
 
-  const status = $("taskStatus")?.value || "pending";
+  const status = $("taskStatus")?.value || "pending_approval";
   const priority = $("taskPriority")?.value || "medium";
   const assignedEmployee = $("taskAssignee")?.value || "";
   const dueAt = $("taskDueAt")?.value || "";
@@ -832,7 +834,7 @@ $("taskForm").addEventListener("submit", async (event) => {
 
   $("taskForm").reset();
 
-  if ($("taskStatus")) $("taskStatus").value = "pending";
+  if ($("taskStatus")) $("taskStatus").value = "pending_approval";
   if ($("taskPriority")) $("taskPriority").value = "medium";
 
   showMessage(
