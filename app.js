@@ -879,12 +879,18 @@ function renderLeadTable() {
 
 // 20. APPROVALS TABLE
 
+
 function renderApprovalTable() {
   const container = $("approvalTable");
+
+  if (!container) return;
 
   const pendingTasks = tasks.filter(
     task => task.status === "pending_approval"
   );
+
+  console.log("APPROVAL CENTRE TASKS:", tasks);
+  console.log("PENDING TASKS:", pendingTasks);
 
   const pendingHTML = pendingTasks.length
     ? pendingTasks.map(task => `
@@ -893,13 +899,9 @@ function renderApprovalTable() {
 
           <h3>${escapeHTML(task.title)}</h3>
 
-          <p>
-            Business: ${escapeHTML(businessName(task.business_id))}
-          </p>
+          <p>Business: ${escapeHTML(businessName(task.business_id))}</p>
 
-          <p>
-            ${escapeHTML(task.description || "No description provided.")}
-          </p>
+          <p>${escapeHTML(task.description || "No description provided.")}</p>
 
           <div class="rf-task-note">
             Priority: ${escapeHTML(priorityLabel(task.priority || "medium"))}
