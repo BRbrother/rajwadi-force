@@ -883,12 +883,13 @@ function renderLeadTable() {
 
 function renderApprovalTable() {
   const container = $("approvalTable");
-  
-  if (!container) return;
 
-  const pendingTaskList = (tasks || []).filter(
-    task => task.status === "pending_approval"
-  );
+  const pendingTaskList = tasks.filter(task => task.status === "pending_approval");
+
+
+
+
+  
 
   const pendingHTML = pendingTaskList.length > 0
     ? pendingTaskList.map(task => `
