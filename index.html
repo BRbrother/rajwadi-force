@@ -1,0 +1,260 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090909">
+  <title>RAJWADI FORCE | Command Center</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+
+  <!-- LOGIN -->
+  <main id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="brand-mark">RF</div>
+      <p class="eyebrow">SHEKHAWAT GROUPS OF COMPANIES</p>
+      <h1>RAJWADI <span>FORCE</span></h1>
+      <p class="muted">Your AI-powered digital workforce.</p>
+
+      <form id="loginForm">
+        <label>Email Address</label>
+        <input id="email" type="email" placeholder="Founder email" required>
+
+        <label>Password</label>
+        <input id="password" type="password" placeholder="Supabase password" required>
+
+        <button class="gold-button full" type="submit">SIGN IN</button>
+      </form>
+      <p id="loginMessage" class="message"></p>
+      <p class="tiny">SECURE FOUNDER ACCESS</p>
+    </div>
+  </main>
+
+  <!-- APPLICATION -->
+  <div id="appScreen" class="app-layout hidden">
+
+    <aside class="sidebar">
+      <div class="side-brand">
+        <div class="small-mark">RF</div>
+        <div>
+          <strong>RAJWADI FORCE</strong>
+          <small>COMMAND CENTER</small>
+        </div>
+      </div>
+
+      <div class="nav-label">MAIN MENU</div>
+      <nav id="navigation">
+        <button class="nav-link active" data-page="overview">◈ Overview</button>
+        <button class="nav-link" data-page="businesses">▦ Businesses</button>
+        <button class="nav-link" data-page="employees">♙ AI Employees</button>
+        <button class="nav-link" data-page="tasks">▤ Tasks</button>
+        <button class="nav-link" data-page="leads">◎ Leads & CRM</button>
+        <button class="nav-link" data-page="approvals">◇ Approvals</button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="founder-mini">
+          <div class="avatar">BS</div>
+          <div>
+            <strong>Bhanu Pratap</strong>
+            <small>HUMAN DIRECTOR</small>
+          </div>
+        </div>
+        <button id="logoutButton" class="logout-button">↪ Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">SHEKHAWAT GROUPS OF COMPANIES</p>
+          <h2 id="pageTitle">Command Overview</h2>
+        </div>
+        <div class="top-right">
+          <span class="live-indicator">● CONNECTED</span>
+          <button id="refreshButton" class="icon-button" title="Refresh">↻</button>
+        </div>
+      </header>
+
+      <section class="welcome-panel">
+        <div>
+          <p class="eyebrow gold-text">FOUNDER'S COMMAND</p>
+          <h1>Welcome back, <span>Bhanu.</span></h1>
+          <p class="muted">Build the future. Lead the force.</p>
+        </div>
+        <div class="welcome-seal">RF</div>
+      </section>
+
+      <div id="globalMessage" class="message"></div>
+
+      <!-- OVERVIEW -->
+      <section id="page-overview" class="page-section">
+        <div class="section-heading">
+          <div>
+            <h3>Business Intelligence</h3>
+            <p class="muted">Live information from your Supabase database.</p>
+          </div>
+          <span class="section-tag">FOUNDER VIEW</span>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card">
+            <span class="stat-icon">▦</span>
+            <p>BUSINESSES</p>
+            <strong id="businessCount">—</strong>
+            <small>Registered companies</small>
+          </article>
+          <article class="stat-card">
+            <span class="stat-icon">♙</span>
+            <p>AI EMPLOYEES</p>
+            <strong id="employeeCount">—</strong>
+            <small>Registered personas</small>
+          </article>
+          <article class="stat-card">
+            <span class="stat-icon">▤</span>
+            <p>TOTAL TASKS</p>
+            <strong id="taskCount">—</strong>
+            <small>Tasks in database</small>
+          </article>
+          <article class="stat-card">
+            <span class="stat-icon">◎</span>
+            <p>TOTAL LEADS</p>
+            <strong id="leadCount">—</strong>
+            <small>CRM records</small>
+          </article>
+        </div>
+
+        <div class="content-grid">
+          <article class="panel">
+            <div class="panel-heading">
+              <h3>Our Businesses</h3>
+              <span class="gold-text">4 DIVISIONS</span>
+            </div>
+            <div id="overviewBusinesses" class="business-list">
+              <p class="muted">Loading businesses...</p>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-heading">
+              <h3>Workforce Status</h3>
+              <span class="gold-text">AI DIRECTORY</span>
+            </div>
+            <div class="workforce-number">
+              <strong id="workforceTotal">—</strong>
+              <span>Registered AI personas</span>
+            </div>
+            <p class="muted small-text">
+              Registered personas are not yet live autonomous agents.
+              AI integrations will be configured separately.
+            </p>
+            <button class="outline-button" data-go="employees">View Workforce →</button>
+          </article>
+        </div>
+
+        <article class="panel">
+          <div class="panel-heading">
+            <h3>Recent Tasks</h3>
+            <button class="text-button" data-go="tasks">View all →</button>
+          </div>
+          <div id="recentTasks" class="table-wrap">
+            <p class="muted">Loading tasks...</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- BUSINESSES -->
+      <section id="page-businesses" class="page-section hidden">
+        <div class="section-heading">
+          <div>
+            <h3>Business Portfolio</h3>
+            <p class="muted">Your four operating business divisions.</p>
+          </div>
+        </div>
+        <div id="businessGrid" class="business-grid"></div>
+      </section>
+
+      <!-- EMPLOYEES -->
+      <section id="page-employees" class="page-section hidden">
+        <div class="section-heading">
+          <div>
+            <h3>AI Workforce</h3>
+            <p class="muted">20 registered AI employee profiles.</p>
+          </div>
+          <span class="section-tag">20 PERSONAS</span>
+        </div>
+        <div id="employeeGrid" class="employee-grid"></div>
+      </section>
+
+      <!-- TASKS -->
+      <section id="page-tasks" class="page-section hidden">
+        <div class="section-heading">
+          <div>
+            <h3>Task Management</h3>
+            <p class="muted">Create and monitor company tasks.</p>
+          </div>
+        </div>
+
+        <article class="panel form-panel">
+          <h3>Create New Task</h3>
+          <form id="taskForm" class="data-form">
+            <label>Business</label>
+            <select id="taskBusiness" required>
+              <option value="">Select business</option>
+            </select>
+
+            <label>Task Title</label>
+            <input id="taskTitle" type="text" maxlength="150"
+                   placeholder="Enter task title" required>
+
+            <label>Description</label>
+            <textarea id="taskDescription" rows="3"
+                      placeholder="Describe the task"></textarea>
+
+            <button type="submit" class="gold-button">CREATE TASK</button>
+          </form>
+        </article>
+
+        <article class="panel">
+          <div class="panel-heading"><h3>All Tasks</h3></div>
+          <div id="taskTable" class="table-wrap"></div>
+        </article>
+      </section>
+
+      <!-- LEADS -->
+      <section id="page-leads" class="page-section hidden">
+        <div class="section-heading">
+          <div>
+            <h3>Leads & CRM</h3>
+            <p class="muted">Company-wise buyer and prospect records.</p>
+          </div>
+        </div>
+        <article class="panel">
+          <div id="leadTable" class="table-wrap"></div>
+        </article>
+      </section>
+
+      <!-- APPROVALS -->
+      <section id="page-approvals" class="page-section hidden">
+        <div class="section-heading">
+          <div>
+            <h3>Approval Centre</h3>
+            <p class="muted">Human approval and decision records.</p>
+          </div>
+        </div>
+        <article class="panel">
+          <div id="approvalTable" class="table-wrap"></div>
+        </article>
+      </section>
+
+      <footer class="footer">
+        RAJWADI FORCE © 2026 · A SHEKHAWAT GROUPS INITIATIVE
+      </footer>
+    </main>
+  </div>
+</body>
+</html>
