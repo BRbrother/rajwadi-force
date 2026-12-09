@@ -880,28 +880,30 @@ function renderLeadTable() {
 // 20. APPROVALS TABLE
 
 
+
 function renderApprovalTable() {
   const container = $("approvalTable");
-
+  
   if (!container) return;
 
-  const pendingTasks = tasks.filter(
+  const pendingTaskList = (tasks || []).filter(
     task => task.status === "pending_approval"
   );
 
-  console.log("APPROVAL CENTRE TASKS:", tasks);
-  console.log("PENDING TASKS:", pendingTasks);
-
-  const pendingHTML = pendingTasks.length
-    ? pendingTasks.map(task => `
+  const pendingHTML = pendingTaskList.length > 0
+    ? pendingTaskList.map(task => `
         <article class="rf-task-card"
           data-approval-card="${escapeHTML(task.id)}">
 
           <h3>${escapeHTML(task.title)}</h3>
 
-          <p>Business: ${escapeHTML(businessName(task.business_id))}</p>
+          <p>
+            Business: ${escapeHTML(businessName(task.business_id))}
+          </p>
 
-          <p>${escapeHTML(task.description || "No description provided.")}</p>
+          <p>
+            ${escapeHTML(task.description || "No description provided.")}
+          </p>
 
           <div class="rf-task-note">
             Priority: ${escapeHTML(priorityLabel(task.priority || "medium"))}
@@ -929,37 +931,39 @@ function renderApprovalTable() {
           </div>
         </article>
       `).join("")
-    : "<p class='muted'>No tasks are waiting for approval.</p>";
+    : "<p class='muted'>No tasks waiting for approval.</p>";
 
-  const historyHTML = approvals.length
-    ? `<h3>Existing Approval Records</h3>
-       <table>
-         <thead>
-           <tr>
-             <th>Action</th>
-             <th>Business</th>
-             <th>Summary</th>
-             <th>Decision</th>
-           </tr>
-         </thead>
-         <tbody>
-           ${approvals.map(item => `
-             <tr>
-               <td>${escapeHTML(item.action_type)}</td>
-               <td>${escapeHTML(businessName(item.business_id))}</td>
-               <td>${escapeHTML(item.summary)}</td>
-               <td>${escapeHTML(item.decision)}</td>
-             </tr>
-           `).join("")}
-         </tbody>
-       </table>`
-    : "<p class='muted'>No existing approval records.</p>";
+  const historyHTML = (approvals || []).length > 0
+    ? approvals.map(item => `
+        <tr>
+          <td>${escapeHTML(item.action_type)}</td>
+          <td>${escapeHTML(businessName(item.business_id))}</td>
+          <td>${escapeHTML(item.summary)}</td>
+          <td>${escapeHTML(item.decision)}</td>
+        </tr>
+      `).join("")
+    : `<tr><td colspan="4">No approval records.</td></tr>`;
 
   container.innerHTML = `
-    <h3>Pending Founder Approvals (${pendingTasks.length})</h3>
+    <h3>Pending Founder Approvals (${pendingTaskList.length})</h3>
+
     ${pendingHTML}
+
     <hr>
-    ${historyHTML}
+
+    <h3>Approval History</h3>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Action</th>
+          <th>Business</th>
+          <th>Summary</th>
+          <th>Decision</th>
+        </tr>
+      </thead>
+      <tbody>${historyHTML}</tbody>
+    </table>
   `;
 }
 
