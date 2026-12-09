@@ -889,7 +889,7 @@ function renderApprovalTable() {
 
 
 
-  
+
 
   const pendingHTML = pendingTaskList.length > 0
     ? pendingTaskList.map(task => `
@@ -981,9 +981,22 @@ $("approvalTable").addEventListener("click", async (event) => {
   const taskId = button.dataset.taskId;
   const action = button.dataset.approvalAction;
 
-  const newStatus = action === "approve"
-    ? "approved"
-    : "cancelled";
+  const task = (tasks || []).find(item => item.id === taskId);
+
+  if (!task) {
+    showMessage($("globalMessage"), "Task not found.", "error");
+    return;
+  }
+
+  const decision = action === "approve" ? "approved" : "rejected";
+  const newStatus = action === "approve" ? "approved" : "cancelled";
+
+  const remarks = prompt(
+    "Founder Remarks (optional):",
+    ""
+  );
+
+  if (remarks === null) return;
 
   const confirmation = action === "approve"
     ? "Are you sure you want to approve this task?"
@@ -994,48 +1007,96 @@ $("approvalTable").addEventListener("click", async (event) => {
   button.disabled = true;
   button.textContent = "PROCESSING...";
 
-  const { data, error } = await db
-    .from("tasks")
-    .update({
-      status: newStatus,
-      updated_at: new Date().toISOString()
-    })
-    .eq("id", taskId)
-    .eq("status", "pending_approval")
-    .select("id");
+  const decidedAt = new Date().toISOString();
 
-  if (error) {
+  // STEP 1: Save approval decision record
+
+  const { data: approvalRecord, error: approvalError } = await db
+    .from("approvals")
+    .insert({
+      business_id: task.business_id,
+      task_id: task.id,
+      action_type: action === "approve"
+        ? "task_approval"
+        : "task_rejection",
+      summary: task.title,
+      requested_by: task.created_by || null,
+      decision: decision,
+      decided_by: currentSession.user.id,
+      decided_at: decidedAt,
+      founder_remarks: remarks.trim() || null
+    })
+    .select("id")
+    .single();
+
+  if (approvalError) {
     button.disabled = false;
     button.textContent = action === "approve"
       ? "✓ APPROVE TASK"
       : "✕ REJECT TASK";
 
-    showMessage($("globalMessage"), error.message, "error");
+    showMessage(
+      $("globalMessage"),
+      "Approval record failed: " + approvalError.message,
+      "error"
+    );
     return;
   }
 
-  if (!data || data.length === 0) {
-    showMessage(
-      $("globalMessage"),
-      "Task was not updated. It may already have been processed.",
-      "error"
-    );
+  // STEP 2: Update original task
+
+  const { data, error } = await db
+    .from("tasks")
+    .update({
+      status: newStatus,
+      updated_at: decidedAt
+    })
+    .eq("id", taskId)
+    .eq("status", "pending_approval")
+    .select("id");
+
+  if (error || !data || data.length === 0) {
+
+    // Remove incomplete approval record
+    const { error: cleanupError } = await db
+      .from("approvals")
+      .delete()
+      .eq("id", approvalRecord.id);
+
+    button.disabled = false;
+    button.textContent = action === "approve"
+      ? "✓ APPROVE TASK"
+      : "✕ REJECT TASK";
+
+    let message = error
+      ? "Task update failed: " + error.message
+      : "Task was already processed or could not be updated.";
+
+    if (cleanupError) {
+      message += " Approval cleanup also failed: " + cleanupError.message;
+    }
+
+    showMessage($("globalMessage"), message, "error");
+
     await loadDashboard();
     openPage("approvals");
     return;
   }
 
+  // STEP 3: Refresh dashboard and history
+
   showMessage(
     $("globalMessage"),
     action === "approve"
-      ? "Task approved successfully."
-      : "Task rejected. Its status is now Cancelled.",
+      ? "Task approved. Approval record saved successfully."
+      : "Task rejected. Approval record saved successfully.",
     "success"
   );
 
   await loadDashboard();
   openPage("approvals");
 });
+
 
 
 // 21. INITIALIZE
