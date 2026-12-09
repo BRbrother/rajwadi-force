@@ -1,8 +1,9 @@
 
 /* =========================================
-   RAJWADI FORCE - COMMAND CENTER v0.2
+   RAJWADI FORCE - COMMAND CENTER v0.3
    Supabase + GitHub Pages
    Task Management V2
+   CRM + Follow-up Tracker V1
 ========================================= */
 
 // 1. SUPABASE CONFIGURATION
@@ -16,6 +17,7 @@ const db = window.supabase.createClient(
 
 // 2. APP DATA
 let leadBusinessFilter = "all";
+let leadFollowUpFilter = "all";
 
 const LEAD_STAGES = [
   { value: "new", label: "New" },
@@ -32,6 +34,7 @@ const LEAD_CONSENT = [
   { value: "opted_out", label: "Opted Out" },
   { value: "not_required", label: "Not Required" }
 ];
+
 const $ = (id) => document.getElementById(id);
 
 const TASK_STATUSES = [
@@ -91,6 +94,49 @@ function toLocalDateTime(value) {
   );
 
   return local.toISOString().slice(0, 16);
+}
+
+// FOLLOW-UP DATE CLASSIFICATION
+function getLeadFollowUpBucket(value) {
+  if (!value) return "no_date";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "no_date";
+  }
+
+  const now = new Date();
+
+  const todayStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
+
+  const tomorrowStart = new Date(todayStart);
+  tomorrowStart.setDate(tomorrowStart.getDate() + 1);
+
+  const sevenDayBoundary = new Date(todayStart);
+  sevenDayBoundary.setDate(sevenDayBoundary.getDate() + 7);
+
+  if (date < todayStart) return "overdue";
+  if (date < tomorrowStart) return "today";
+  if (date < sevenDayBoundary) return "upcoming";
+
+  return "later";
+}
+
+function followUpLabel(bucket) {
+  const labels = {
+    overdue: "OVERDUE",
+    today: "DUE TODAY",
+    upcoming: "UPCOMING",
+    later: "LATER",
+    no_date: "NO FOLLOW-UP"
+  };
+
+  return labels[bucket] || "NO FOLLOW-UP";
 }
 
 function statusLabel(value) {
@@ -213,10 +259,77 @@ function addTaskStyles() {
       margin-top: 8px;
     }
 
+    .rf-followup-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin: 16px 0 22px;
+    }
+
+    .rf-followup-stat {
+      border: 1px solid #55472b;
+      border-radius: 10px;
+      padding: 14px;
+      background: rgba(255,255,255,0.025);
+      min-width: 0;
+    }
+
+    .rf-followup-stat small {
+      display: block;
+      color: #aaa;
+      font-size: 11px;
+      margin-bottom: 7px;
+    }
+
+    .rf-followup-stat strong {
+      color: #e9c66b;
+      font-size: 24px;
+    }
+
+    .rf-followup-filters {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .rf-followup-status {
+      display: inline-block;
+      padding: 5px 9px;
+      margin: 5px 0;
+      border-radius: 5px;
+      border: 1px solid #806b3d;
+      color: #e9c66b;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .4px;
+    }
+
+    .rf-record-contact {
+      margin: 14px 0 0 8px;
+      padding: 11px 18px;
+      border: 1px solid #806b3d;
+      border-radius: 7px;
+      background: transparent;
+      color: #e9c66b;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .rf-record-contact:disabled {
+      opacity: .5;
+      cursor: wait;
+    }
+
     @media(max-width:600px) {
       .rf-task-extra,
-      .rf-task-grid {
+      .rf-task-grid,
+      .rf-followup-filters {
         grid-template-columns: 1fr;
+      }
+
+      .rf-followup-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
   `;
@@ -401,25 +514,25 @@ async function loadDashboard() {
       .order("created_at", { ascending: false }),
 
     db.from("leads")
-  .select(`
-    id,
-    business_id,
-    buyer_name,
-    company_name,
-    contact_email,
-    contact_phone,
-    source,
-    consent_status,
-    stage,
-    assigned_employee_id,
-    deal_value,
-    next_follow_up,
-    last_contacted_at,
-    lead_notes,
-    created_at,
-    updated_at
-  `)
-  .order("created_at", { ascending: false }),
+      .select(`
+        id,
+        business_id,
+        buyer_name,
+        company_name,
+        contact_email,
+        contact_phone,
+        source,
+        consent_status,
+        stage,
+        assigned_employee_id,
+        deal_value,
+        next_follow_up,
+        last_contacted_at,
+        lead_notes,
+        created_at,
+        updated_at
+      `)
+      .order("created_at", { ascending: false }),
 
     db.from("approvals")
       .select("id,business_id,action_type,summary,decision,created_at")
@@ -874,15 +987,41 @@ $("taskForm").addEventListener("submit", async (event) => {
   openPage("tasks");
 });
 
-// 19. LEADS TABLE
-
+// 19. LEADS TABLE + FOLLOW-UP TRACKER
 function renderLeadTable() {
   const container = $("leadTable");
   if (!container) return;
 
-  const filteredLeads = leadBusinessFilter === "all"
-    ? leads
+  const followUpCounts = {
+    overdue: 0,
+    today: 0,
+    upcoming: 0,
+    no_date: 0
+  };
+
+  leads.forEach(lead => {
+    const bucket = getLeadFollowUpBucket(lead.next_follow_up);
+
+    if (Object.prototype.hasOwnProperty.call(followUpCounts, bucket)) {
+      followUpCounts[bucket]++;
+    }
+  });
+
+  let filteredLeads = leadBusinessFilter === "all"
+    ? [...leads]
     : leads.filter(lead => lead.business_id === leadBusinessFilter);
+
+  if (leadFollowUpFilter !== "all") {
+    filteredLeads = filteredLeads.filter(lead => {
+      const bucket = getLeadFollowUpBucket(lead.next_follow_up);
+
+      if (leadFollowUpFilter === "next7") {
+        return bucket === "upcoming";
+      }
+
+      return bucket === leadFollowUpFilter;
+    });
+  }
 
   const businessOptions = businesses.map(business => `
     <option value="${escapeHTML(business.id)}">
@@ -891,7 +1030,10 @@ function renderLeadTable() {
   `).join("");
 
   const leadCards = filteredLeads.length
-    ? filteredLeads.map(lead => `
+    ? filteredLeads.map(lead => {
+      const followUpBucket = getLeadFollowUpBucket(lead.next_follow_up);
+
+      return `
       <article class="rf-task-card" data-lead-card="${escapeHTML(lead.id)}">
 
         <h3>${escapeHTML(lead.buyer_name || "Unnamed Buyer")}</h3>
@@ -899,6 +1041,10 @@ function renderLeadTable() {
         <p>
           Business: ${escapeHTML(businessName(lead.business_id))}
         </p>
+
+        <span class="rf-followup-status">
+          ${escapeHTML(followUpLabel(followUpBucket))}
+        </span>
 
         <div class="rf-task-grid">
 
@@ -981,6 +1127,8 @@ function renderLeadTable() {
         <div class="rf-task-note">
           Created: ${formatDate(lead.created_at)}
           <br>
+          Next Follow-up: ${formatDate(lead.next_follow_up)}
+          <br>
           Last Contacted: ${formatDate(lead.last_contacted_at)}
         </div>
 
@@ -990,24 +1138,80 @@ function renderLeadTable() {
           SAVE LEAD UPDATES
         </button>
 
+        <button type="button"
+          class="rf-record-contact"
+          data-record-contact="${escapeHTML(lead.id)}">
+          RECORD CONTACT
+        </button>
+
       </article>
-    `).join("")
-    : "<p class='muted'>No leads found.</p>";
+    `;
+    }).join("")
+    : "<p class='muted'>No leads found for this filter.</p>";
 
   container.innerHTML = `
     <h3>Lead Management CRM</h3>
 
-    <div class="rf-field" style="max-width:350px;margin-bottom:18px">
-      <label>Filter by Business</label>
-      <select id="rfLeadBusinessFilter">
-        <option value="all">All Businesses</option>
-        ${businesses.map(business => `
-          <option value="${escapeHTML(business.id)}"
-            ${leadBusinessFilter === business.id ? "selected" : ""}>
-            ${escapeHTML(business.name)}
+    <div class="rf-followup-stats">
+
+      <div class="rf-followup-stat">
+        <small>OVERDUE FOLLOW-UPS</small>
+        <strong>${followUpCounts.overdue}</strong>
+      </div>
+
+      <div class="rf-followup-stat">
+        <small>DUE TODAY</small>
+        <strong>${followUpCounts.today}</strong>
+      </div>
+
+      <div class="rf-followup-stat">
+        <small>NEXT 7 DAYS</small>
+        <strong>${followUpCounts.upcoming}</strong>
+      </div>
+
+      <div class="rf-followup-stat">
+        <small>NO FOLLOW-UP DATE</small>
+        <strong>${followUpCounts.no_date}</strong>
+      </div>
+
+    </div>
+
+    <div class="rf-followup-filters">
+
+      <div class="rf-field">
+        <label>Filter by Business</label>
+        <select id="rfLeadBusinessFilter">
+          <option value="all">All Businesses</option>
+          ${businesses.map(business => `
+            <option value="${escapeHTML(business.id)}"
+              ${leadBusinessFilter === business.id ? "selected" : ""}>
+              ${escapeHTML(business.name)}
+            </option>
+          `).join("")}
+        </select>
+      </div>
+
+      <div class="rf-field">
+        <label>Filter by Follow-up</label>
+        <select id="rfLeadFollowUpFilter">
+          <option value="all" ${leadFollowUpFilter === "all" ? "selected" : ""}>
+            All Follow-ups
           </option>
-        `).join("")}
-      </select>
+          <option value="overdue" ${leadFollowUpFilter === "overdue" ? "selected" : ""}>
+            Overdue
+          </option>
+          <option value="today" ${leadFollowUpFilter === "today" ? "selected" : ""}>
+            Due Today
+          </option>
+          <option value="next7" ${leadFollowUpFilter === "next7" ? "selected" : ""}>
+            Next 7 Days
+          </option>
+          <option value="no_date" ${leadFollowUpFilter === "no_date" ? "selected" : ""}>
+            No Follow-up Date
+          </option>
+        </select>
+      </div>
+
     </div>
 
     <h3>Add New Lead</h3>
@@ -1102,17 +1306,22 @@ function renderLeadTable() {
   `;
 }
 
-
+// CRM EVENT LISTENERS
 const leadContainer = $("leadTable");
 
 if (leadContainer && !leadContainer.dataset.crmBound) {
 
   leadContainer.dataset.crmBound = "true";
 
-  // BUSINESS FILTER
+  // BUSINESS AND FOLLOW-UP FILTERS
   leadContainer.addEventListener("change", event => {
     if (event.target.id === "rfLeadBusinessFilter") {
       leadBusinessFilter = event.target.value;
+      renderLeadTable();
+    }
+
+    if (event.target.id === "rfLeadFollowUpFilter") {
+      leadFollowUpFilter = event.target.value;
       renderLeadTable();
     }
   });
@@ -1186,9 +1395,72 @@ if (leadContainer && !leadContainer.dataset.crmBound) {
     openPage("leads");
   });
 
-  // SAVE LEAD UPDATES
+  // SAVE LEAD UPDATES + RECORD CONTACT
   leadContainer.addEventListener("click", async event => {
 
+    // RECORD CONTACT
+    const contactButton = event.target.closest("[data-record-contact]");
+
+    if (contactButton) {
+
+      if (!currentSession?.user?.id) {
+        showMessage($("globalMessage"), "Please sign in again.", "error");
+        return;
+      }
+
+      const leadId = contactButton.dataset.recordContact;
+      const lead = leads.find(item => item.id === leadId);
+
+      if (!lead) {
+        showMessage($("globalMessage"), "Lead not found.", "error");
+        return;
+      }
+
+      if (!confirm(
+        "Confirm that you have contacted this lead? This only records the contact time. It will not send a message."
+      )) {
+        return;
+      }
+
+      contactButton.disabled = true;
+      contactButton.textContent = "RECORDING...";
+
+      const contactedAt = new Date().toISOString();
+
+      const { data, error } = await db
+        .from("leads")
+        .update({
+          last_contacted_at: contactedAt,
+          updated_at: contactedAt
+        })
+        .eq("id", leadId)
+        .select("id");
+
+      if (error || !data || data.length === 0) {
+        contactButton.disabled = false;
+        contactButton.textContent = "RECORD CONTACT";
+
+        showMessage(
+          $("globalMessage"),
+          error ? error.message : "Contact record could not be saved.",
+          "error"
+        );
+
+        return;
+      }
+
+      showMessage(
+        $("globalMessage"),
+        "Contact time recorded successfully.",
+        "success"
+      );
+
+      await loadDashboard();
+      openPage("leads");
+      return;
+    }
+
+    // SAVE LEAD UPDATES
     const button = event.target.closest("[data-save-lead]");
     if (!button) return;
 
@@ -1287,18 +1559,10 @@ if (leadContainer && !leadContainer.dataset.crmBound) {
 }
 
 // 20. APPROVALS TABLE
-
-
-
 function renderApprovalTable() {
   const container = $("approvalTable");
 
   const pendingTaskList = tasks.filter(task => task.status === "pending_approval");
-
-
-
-
-
 
   const pendingHTML = pendingTaskList.length > 0
     ? pendingTaskList.map(task => `
@@ -1377,7 +1641,7 @@ function renderApprovalTable() {
   `;
 }
 
-
+// APPROVAL ACTIONS
 $("approvalTable").addEventListener("click", async (event) => {
   const button = event.target.closest("[data-approval-action]");
   if (!button) return;
@@ -1418,8 +1682,7 @@ $("approvalTable").addEventListener("click", async (event) => {
 
   const decidedAt = new Date().toISOString();
 
-  // STEP 1: Save approval decision record
-
+  // STEP 1: SAVE APPROVAL DECISION RECORD
   const { data: approvalRecord, error: approvalError } = await db
     .from("approvals")
     .insert({
@@ -1452,8 +1715,7 @@ $("approvalTable").addEventListener("click", async (event) => {
     return;
   }
 
-  // STEP 2: Update original task
-
+  // STEP 2: UPDATE ORIGINAL TASK
   const { data, error } = await db
     .from("tasks")
     .update({
@@ -1466,7 +1728,7 @@ $("approvalTable").addEventListener("click", async (event) => {
 
   if (error || !data || data.length === 0) {
 
-    // Remove incomplete approval record
+    // REMOVE INCOMPLETE APPROVAL RECORD
     const { error: cleanupError } = await db
       .from("approvals")
       .delete()
@@ -1492,8 +1754,7 @@ $("approvalTable").addEventListener("click", async (event) => {
     return;
   }
 
-  // STEP 3: Refresh dashboard and history
-
+  // STEP 3: REFRESH DASHBOARD AND HISTORY
   showMessage(
     $("globalMessage"),
     action === "approve"
@@ -1506,10 +1767,8 @@ $("approvalTable").addEventListener("click", async (event) => {
   openPage("approvals");
 });
 
-
-
 // 21. INITIALIZE
 addTaskStyles();
 setupTaskForm();
 
-console.log("RAJWADI FORCE Command Center v0.2 initialized.");
+console.log("RAJWADI FORCE Command Center v0.3 initialized.");
