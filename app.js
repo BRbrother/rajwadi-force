@@ -15,13 +15,23 @@ const db = window.supabase.createClient(
 );
 
 // 2. APP DATA
-let businesses = [];
-let employees = [];
-let tasks = [];
-let leads = [];
-let approvals = [];
-let currentSession = null;
+let leadBusinessFilter = "all";
 
+const LEAD_STAGES = [
+  { value: "new", label: "New" },
+  { value: "qualified", label: "Qualified" },
+  { value: "contacted", label: "Contacted" },
+  { value: "quotation", label: "Quotation" },
+  { value: "won", label: "Won" },
+  { value: "lost", label: "Lost" }
+];
+
+const LEAD_CONSENT = [
+  { value: "unknown", label: "Unknown" },
+  { value: "consented", label: "Consented" },
+  { value: "opted_out", label: "Opted Out" },
+  { value: "not_required", label: "Not Required" }
+];
 const $ = (id) => document.getElementById(id);
 
 const TASK_STATUSES = [
@@ -391,8 +401,25 @@ async function loadDashboard() {
       .order("created_at", { ascending: false }),
 
     db.from("leads")
-      .select("id,business_id,buyer_name,contact_email,contact_phone,stage,source,created_at")
-      .order("created_at", { ascending: false }),
+  .select(`
+    id,
+    business_id,
+    buyer_name,
+    company_name,
+    contact_email,
+    contact_phone,
+    source,
+    consent_status,
+    stage,
+    assigned_employee_id,
+    deal_value,
+    next_follow_up,
+    last_contacted_at,
+    lead_notes,
+    created_at,
+    updated_at
+  `)
+  .order("created_at", { ascending: false }),
 
     db.from("approvals")
       .select("id,business_id,action_type,summary,decision,created_at")
@@ -848,33 +875,415 @@ $("taskForm").addEventListener("submit", async (event) => {
 });
 
 // 19. LEADS TABLE
+
 function renderLeadTable() {
-  $("leadTable").innerHTML = leads.length
-    ? `<table>
-        <thead>
-          <tr>
-            <th>Buyer</th>
-            <th>Business</th>
-            <th>Contact</th>
-            <th>Stage</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${leads.map(lead => `
-            <tr>
-              <td>${escapeHTML(lead.buyer_name || "Unnamed buyer")}</td>
-              <td>${escapeHTML(businessName(lead.business_id))}</td>
-              <td>${escapeHTML(lead.contact_email || lead.contact_phone || "—")}</td>
-              <td>
-                <span class="status-pill">
-                  ${escapeHTML(lead.stage)}
-                </span>
-              </td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table>`
-    : "<p class='muted'>No leads recorded yet.</p>";
+  const container = $("leadTable");
+  if (!container) return;
+
+  const filteredLeads = leadBusinessFilter === "all"
+    ? leads
+    : leads.filter(lead => lead.business_id === leadBusinessFilter);
+
+  const businessOptions = businesses.map(business => `
+    <option value="${escapeHTML(business.id)}">
+      ${escapeHTML(business.name)}
+    </option>
+  `).join("");
+
+  const leadCards = filteredLeads.length
+    ? filteredLeads.map(lead => `
+      <article class="rf-task-card" data-lead-card="${escapeHTML(lead.id)}">
+
+        <h3>${escapeHTML(lead.buyer_name || "Unnamed Buyer")}</h3>
+
+        <p>
+          Business: ${escapeHTML(businessName(lead.business_id))}
+        </p>
+
+        <div class="rf-task-grid">
+
+          <div class="rf-field">
+            <label>Buyer Name</label>
+            <input data-lead-field="buyer_name"
+              value="${escapeHTML(lead.buyer_name || "")}">
+          </div>
+
+          <div class="rf-field">
+            <label>Company Name</label>
+            <input data-lead-field="company_name"
+              value="${escapeHTML(lead.company_name || "")}">
+          </div>
+
+          <div class="rf-field">
+            <label>Email</label>
+            <input type="email"
+              data-lead-field="contact_email"
+              value="${escapeHTML(lead.contact_email || "")}">
+          </div>
+
+          <div class="rf-field">
+            <label>Phone</label>
+            <input data-lead-field="contact_phone"
+              value="${escapeHTML(lead.contact_phone || "")}">
+          </div>
+
+          <div class="rf-field">
+            <label>Lead Source</label>
+            <input data-lead-field="source"
+              value="${escapeHTML(lead.source || "")}">
+          </div>
+
+          <div class="rf-field">
+            <label>Sales Stage</label>
+            <select data-lead-field="stage">
+              ${selectOptions(LEAD_STAGES, lead.stage)}
+            </select>
+          </div>
+
+          <div class="rf-field">
+            <label>Assign AI Employee</label>
+            <select data-lead-field="assigned_employee_id">
+              ${employeeOptions(lead.assigned_employee_id)}
+            </select>
+          </div>
+
+          <div class="rf-field">
+            <label>Consent Status</label>
+            <select data-lead-field="consent_status">
+              ${selectOptions(LEAD_CONSENT, lead.consent_status)}
+            </select>
+          </div>
+
+          <div class="rf-field">
+            <label>Deal Value (₹)</label>
+            <input type="number"
+              min="0"
+              step="0.01"
+              data-lead-field="deal_value"
+              value="${lead.deal_value ?? ""}">
+          </div>
+
+          <div class="rf-field">
+            <label>Next Follow-up</label>
+            <input type="datetime-local"
+              data-lead-field="next_follow_up"
+              value="${escapeHTML(toLocalDateTime(lead.next_follow_up))}">
+          </div>
+
+          <div class="rf-field">
+            <label>Lead Notes</label>
+            <textarea rows="3"
+              data-lead-field="lead_notes">${escapeHTML(lead.lead_notes || "")}</textarea>
+          </div>
+
+        </div>
+
+        <div class="rf-task-note">
+          Created: ${formatDate(lead.created_at)}
+          <br>
+          Last Contacted: ${formatDate(lead.last_contacted_at)}
+        </div>
+
+        <button type="button"
+          class="rf-task-save"
+          data-save-lead="${escapeHTML(lead.id)}">
+          SAVE LEAD UPDATES
+        </button>
+
+      </article>
+    `).join("")
+    : "<p class='muted'>No leads found.</p>";
+
+  container.innerHTML = `
+    <h3>Lead Management CRM</h3>
+
+    <div class="rf-field" style="max-width:350px;margin-bottom:18px">
+      <label>Filter by Business</label>
+      <select id="rfLeadBusinessFilter">
+        <option value="all">All Businesses</option>
+        ${businesses.map(business => `
+          <option value="${escapeHTML(business.id)}"
+            ${leadBusinessFilter === business.id ? "selected" : ""}>
+            ${escapeHTML(business.name)}
+          </option>
+        `).join("")}
+      </select>
+    </div>
+
+    <h3>Add New Lead</h3>
+
+    <form id="rfLeadForm" class="rf-task-card">
+
+      <div class="rf-task-grid">
+
+        <div class="rf-field">
+          <label>Business *</label>
+          <select name="business_id" required>
+            <option value="">Select Business</option>
+            ${businessOptions}
+          </select>
+        </div>
+
+        <div class="rf-field">
+          <label>Buyer Name</label>
+          <input name="buyer_name" placeholder="Buyer name">
+        </div>
+
+        <div class="rf-field">
+          <label>Company Name</label>
+          <input name="company_name" placeholder="Company">
+        </div>
+
+        <div class="rf-field">
+          <label>Phone</label>
+          <input name="contact_phone" placeholder="Phone number">
+        </div>
+
+        <div class="rf-field">
+          <label>Email</label>
+          <input name="contact_email" type="email" placeholder="Email">
+        </div>
+
+        <div class="rf-field">
+          <label>Lead Source</label>
+          <input name="source" placeholder="Website, Referral, LinkedIn...">
+        </div>
+
+        <div class="rf-field">
+          <label>Sales Stage</label>
+          <select name="stage">
+            ${selectOptions(LEAD_STAGES, "new")}
+          </select>
+        </div>
+
+        <div class="rf-field">
+          <label>Consent Status</label>
+          <select name="consent_status">
+            ${selectOptions(LEAD_CONSENT, "unknown")}
+          </select>
+        </div>
+
+        <div class="rf-field">
+          <label>Assign AI Employee</label>
+          <select name="assigned_employee_id">
+            ${employeeOptions("")}
+          </select>
+        </div>
+
+        <div class="rf-field">
+          <label>Deal Value (₹)</label>
+          <input name="deal_value" type="number" min="0" step="0.01">
+        </div>
+
+        <div class="rf-field">
+          <label>Next Follow-up</label>
+          <input name="next_follow_up" type="datetime-local">
+        </div>
+
+        <div class="rf-field">
+          <label>Lead Notes</label>
+          <textarea name="lead_notes" rows="3"
+            placeholder="Buyer requirements, discussion, etc."></textarea>
+        </div>
+
+      </div>
+
+      <button type="submit" class="rf-task-save">
+        + CREATE NEW LEAD
+      </button>
+
+    </form>
+
+    <hr>
+
+    <h3>Lead Pipeline (${filteredLeads.length})</h3>
+
+    ${leadCards}
+  `;
+}
+
+
+const leadContainer = $("leadTable");
+
+if (leadContainer && !leadContainer.dataset.crmBound) {
+
+  leadContainer.dataset.crmBound = "true";
+
+  // BUSINESS FILTER
+  leadContainer.addEventListener("change", event => {
+    if (event.target.id === "rfLeadBusinessFilter") {
+      leadBusinessFilter = event.target.value;
+      renderLeadTable();
+    }
+  });
+
+  // CREATE LEAD
+  leadContainer.addEventListener("submit", async event => {
+
+    if (event.target.id !== "rfLeadForm") return;
+
+    event.preventDefault();
+
+    if (!currentSession?.user?.id) {
+      showMessage($("globalMessage"), "Please sign in again.", "error");
+      return;
+    }
+
+    const form = event.target;
+    const formData = new FormData(form);
+
+    const dealValueRaw = formData.get("deal_value");
+    const dealValue = dealValueRaw === ""
+      ? null
+      : Number(dealValueRaw);
+
+    if (dealValue !== null &&
+        (!Number.isFinite(dealValue) || dealValue < 0)) {
+      showMessage($("globalMessage"), "Invalid deal value.", "error");
+      return;
+    }
+
+    const followUp = formData.get("next_follow_up");
+
+    const insertData = {
+      business_id: formData.get("business_id"),
+      buyer_name: formData.get("buyer_name")?.trim() || null,
+      company_name: formData.get("company_name")?.trim() || null,
+      contact_email: formData.get("contact_email")?.trim() || null,
+      contact_phone: formData.get("contact_phone")?.trim() || null,
+      source: formData.get("source")?.trim() || null,
+      stage: formData.get("stage"),
+      consent_status: formData.get("consent_status"),
+      assigned_employee_id: formData.get("assigned_employee_id") || null,
+      deal_value: dealValue,
+      next_follow_up: followUp
+        ? new Date(followUp).toISOString()
+        : null,
+      lead_notes: formData.get("lead_notes")?.trim() || null,
+      updated_at: new Date().toISOString()
+    };
+
+    const button = form.querySelector('button[type="submit"]');
+
+    button.disabled = true;
+    button.textContent = "CREATING LEAD...";
+
+    const { error } = await db
+      .from("leads")
+      .insert(insertData);
+
+    button.disabled = false;
+    button.textContent = "+ CREATE NEW LEAD";
+
+    if (error) {
+      showMessage($("globalMessage"), error.message, "error");
+      return;
+    }
+
+    showMessage($("globalMessage"), "New lead created successfully.", "success");
+
+    await loadDashboard();
+    openPage("leads");
+  });
+
+  // SAVE LEAD UPDATES
+  leadContainer.addEventListener("click", async event => {
+
+    const button = event.target.closest("[data-save-lead]");
+    if (!button) return;
+
+    if (!currentSession?.user?.id) {
+      showMessage($("globalMessage"), "Please sign in again.", "error");
+      return;
+    }
+
+    const leadId = button.dataset.saveLead;
+    const card = button.closest("[data-lead-card]");
+
+    if (!card) return;
+
+    const lead = leads.find(item => item.id === leadId);
+
+    if (!lead) {
+      showMessage($("globalMessage"), "Lead not found.", "error");
+      return;
+    }
+
+    const getValue = field =>
+      card.querySelector(`[data-lead-field="${field}"]`)?.value ?? "";
+
+    const stage = getValue("stage");
+    const consent = getValue("consent_status");
+    const dealRaw = getValue("deal_value");
+
+    if (!LEAD_STAGES.some(item => item.value === stage)) {
+      showMessage($("globalMessage"), "Invalid lead stage.", "error");
+      return;
+    }
+
+    if (!LEAD_CONSENT.some(item => item.value === consent)) {
+      showMessage($("globalMessage"), "Invalid consent status.", "error");
+      return;
+    }
+
+    const dealValue = dealRaw === "" ? null : Number(dealRaw);
+
+    if (dealValue !== null &&
+        (!Number.isFinite(dealValue) || dealValue < 0)) {
+      showMessage($("globalMessage"), "Invalid deal value.", "error");
+      return;
+    }
+
+    const followUp = getValue("next_follow_up");
+
+    const updateData = {
+      buyer_name: getValue("buyer_name").trim() || null,
+      company_name: getValue("company_name").trim() || null,
+      contact_email: getValue("contact_email").trim() || null,
+      contact_phone: getValue("contact_phone").trim() || null,
+      source: getValue("source").trim() || null,
+      stage,
+      consent_status: consent,
+      assigned_employee_id: getValue("assigned_employee_id") || null,
+      deal_value: dealValue,
+      next_follow_up: followUp
+        ? new Date(followUp).toISOString()
+        : null,
+      lead_notes: getValue("lead_notes").trim() || null,
+      updated_at: new Date().toISOString()
+    };
+
+    if (lead.stage !== "contacted" && stage === "contacted") {
+      updateData.last_contacted_at = new Date().toISOString();
+    }
+
+    button.disabled = true;
+    button.textContent = "SAVING...";
+
+    const { data, error } = await db
+      .from("leads")
+      .update(updateData)
+      .eq("id", leadId)
+      .select("id");
+
+    button.disabled = false;
+    button.textContent = "SAVE LEAD UPDATES";
+
+    if (error) {
+      showMessage($("globalMessage"), error.message, "error");
+      return;
+    }
+
+    if (!data || data.length === 0) {
+      showMessage($("globalMessage"), "Lead was not updated. Check permissions.", "error");
+      return;
+    }
+
+    showMessage($("globalMessage"), "Lead updated successfully.", "success");
+
+    await loadDashboard();
+    openPage("leads");
+  });
 }
 
 // 20. APPROVALS TABLE
