@@ -882,11 +882,9 @@ function renderLeadTable() {
 function renderApprovalTable() {
   const container = $("approvalTable");
 
-  console.log("APPROVAL CENTRE TASKS:", tasks);
-console.log(
-  "PENDING TASKS:",
-  tasks.filter(task => task.status === "pending_approval")
-);
+  const pendingTasks = tasks.filter(
+    task => task.status === "pending_approval"
+  );
 
   const pendingHTML = pendingTasks.length
     ? pendingTasks.map(task => `
